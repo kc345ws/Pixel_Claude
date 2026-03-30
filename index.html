@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>拼豆图案生成器 — Image to Pixel Bead Pattern</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: #f0f2f5;
+  color: #333;
+  line-height: 1.5;
+}
+
+header {
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: #fff;
+  text-align: center;
+  padding: 24px 16px;
+}
+header h1 { font-size: 1.8rem; font-weight: 700; }
+header p { opacity: .85; margin-top: 4px; font-size: .95rem; }
+
+.container { max-width: 1280px; margin: 0 auto; padding: 20px 16px; }
+
+/* Upload Area */
+#upload-area {
+  border: 3px dashed #b0b8c8;
+  border-radius: 12px;
+  padding: 48px 24px;
+  text-align: center;
+  cursor: pointer;
+  transition: .2s;
+  background: #fff;
+  margin-bottom: 20px;
+}
+#upload-area.dragover { border-color: #6366f1; background: #eef2ff; }
+#upload-area p { font-size: 1.1rem; color: #666; }
+#upload-area .hint { font-size: .85rem; color: #999; margin-top: 8px; }
+#file-input { display: none; }
+
+/* Settings Panel */
+.settings {
+  background: #fff;
+  border-radius: 12px;
+  padding: 20px 24px;
+  margin-bottom: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: flex-end;
+  box-shadow: 0 1px 3px rgba(0,0,0,.08);
+}
+.setting-group { display: flex; flex-direction: column; gap: 4px; }
+.setting-group label { font-size: .85rem; font-weight: 600; color: #555; }
+.setting-group input, .setting-group select {
+  padding: 6px 10px;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  font-size: .95rem;
+  width: 120px;
+}
+.setting-group input[type=range] { width: 140px; }
+button.primary {
+  background: #6366f1;
+  color: #fff;
+  border: none;
+  padding: 8px 20px;
+  border-radius: 6px;
+  font-size: .95rem;
+  cursor: pointer;
+  font-weight: 600;
+  transition: .15s;
+}
+button.primary:hover { background: #4f46e5; }
+button.secondary {
+  background: #fff;
+  color: #6366f1;
+  border: 2px solid #6366f1;
+  padding: 6px 18px;
+  border-radius: 6px;
+  font-size: .95rem;
+  cursor: pointer;
+  font-weight: 600;
+  transition: .15s;
+}
+button.secondary:hover { background: #eef2ff; }
+
+/* Previews */
+.preview-row {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+@media (max-width: 800px) {
+  .preview-row { grid-template-columns: 1fr; }
+}
+
+.card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 1px 3px rgba(0,0,0,.08);
+}
+.card h3 {
+  font-size: .95rem;
+  color: #555;
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+#original-preview {
+  max-width: 100%;
+  max-height: 280px;
+  display: block;
+  margin: 0 auto;
+  border-radius: 6px;
+}
+
+/* Bead Grid */
+#grid-container {
+  overflow: auto;
+  max-height: 70vh;
+  position: relative;
+}
+#bead-grid {
+  border-collapse: collapse;
+  margin: 0 auto;
+}
+#bead-grid td {
+  width: 22px; height: 22px;
+  min-width: 22px; min-height: 22px;
+  text-align: center;
+  font-size: 8px;
+  font-weight: 700;
+  border: 1px solid rgba(0,0,0,.12);
+  cursor: default;
+  position: relative;
+}
+#bead-grid td.label-cell {
+  background: #f8f9fa;
+  color: #888;
+  font-size: 9px;
+  font-weight: 600;
+  border: none;
+  min-width: 26px;
+}
+#bead-grid td.corner-cell {
+  background: #f8f9fa;
+  border: none;
+}
+
+/* Show symbol mode */
+#bead-grid.show-symbols td:not(.label-cell):not(.corner-cell)::after {
+  content: attr(data-symbol);
+}
+
+/* Legend */
+.legend {
+  background: #fff;
+  border-radius: 12px;
+  padding: 20px 24px;
+  margin-bottom: 20px;
+  box-shadow: 0 1px 3px rgba(0,0,0,.08);
+}
+.legend h3 { font-size: 1rem; color: #555; margin-bottom: 12px; font-weight: 600; }
+.legend-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+}
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #f8f9fa;
+  font-size: .85rem;
+}
+.legend-swatch {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  border: 1px solid rgba(0,0,0,.15);
+  flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 9px; font-weight: 700;
+}
+.legend-info { flex: 1; }
+.legend-name { font-weight: 600; }
+.legend-count { color: #888; font-size: .8rem; }
+
+/* Hidden state */
+.hidden { display: none !important; }
+
+/* Print styles */
+@media print {
+  body { background: #fff; }
+  header, #upload-area, .settings, .card:first-child, .no-print { display: none !important; }
+  .preview-row { grid-template-columns: 1fr; }
+  .card, .legend { box-shadow: none; break-inside: avoid; }
+  #bead-grid td { width: 18px; height: 18px; min-width: 18px; min-height: 18px; font-size: 7px; border-color: rgba(0,0,0,.25); }
+  #grid-container { max-height: none; overflow: visible; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>拼豆图案生成器</h1>
+  <p>Image to Pixel Bead Pattern Converter</p>
+</header>
+
+<div class="container">
+
+  <!-- Upload -->
+  <div id="upload-area">
+    <p>拖放图片到此处 / Drop image here</p>
+    <p class="hint">或点击选择文件 (PNG, JPG, GIF, WEBP)</p>
+    <input type="file" id="file-input" accept="image/*">
+  </div>
+
+  <!-- Settings -->
+  <div class="settings hidden" id="settings">
+    <div class="setting-group">
+      <label>宽度格数 Width</label>
+      <input type="number" id="grid-width" value="29" min="5" max="200">
+    </div>
+    <div class="setting-group">
+      <label>高度格数 Height</label>
+      <input type="number" id="grid-height" value="29" min="5" max="200">
+    </div>
+    <div class="setting-group">
+      <label>锁定比例 Lock Ratio</label>
+      <select id="lock-ratio">
+        <option value="1">是 Yes</option>
+        <option value="0">否 No</option>
+      </select>
+    </div>
+    <div class="setting-group">
+      <label>最大颜色数 Max Colors</label>
+      <input type="number" id="max-colors" value="30" min="2" max="50">
+    </div>
+    <div class="setting-group">
+      <label>显示符号 Symbols</label>
+      <select id="show-symbols">
+        <option value="0">隐藏 Hide</option>
+        <option value="1">显示 Show</option>
+      </select>
+    </div>
+    <button class="primary" id="btn-generate">生成图案 Generate</button>
+    <button class="secondary no-print" id="btn-print">打印 Print</button>
+  </div>
+
+  <!-- Previews -->
+  <div class="preview-row hidden" id="preview-row">
+    <div class="card">
+      <h3>原图 Original</h3>
+      <img id="original-preview" alt="original">
+    </div>
+    <div class="card">
+      <h3>拼豆图案 Bead Pattern</h3>
+      <div id="grid-container"></div>
+    </div>
+  </div>
+
+  <!-- Legend -->
+  <div class="legend hidden" id="legend">
+    <h3>色板图例 Color Legend — <span id="total-beads"></span> beads</h3>
+    <div class="legend-grid" id="legend-grid"></div>
+  </div>
+
+</div>
+
+<script>
+// ── Bead Color Palette ──
+const BEAD_PALETTE = [
+  { name: "白 White",       rgb: [255,255,255], symbol: "○" },
+  { name: "黑 Black",       rgb: [30, 30, 30],  symbol: "●" },
+  { name: "深灰 DkGray",    rgb: [85, 85, 85],  symbol: "▪" },
+  { name: "灰 Gray",        rgb: [150,150,150], symbol: "□" },
+  { name: "浅灰 LtGray",    rgb: [200,200,200], symbol: "◇" },
+  { name: "红 Red",         rgb: [210, 40, 40], symbol: "A" },
+  { name: "深红 DkRed",     rgb: [140, 20, 20], symbol: "B" },
+  { name: "粉红 Pink",      rgb: [240,130,160], symbol: "C" },
+  { name: "浅粉 LtPink",    rgb: [255,190,200], symbol: "D" },
+  { name: "玫红 Rose",      rgb: [200, 50,100], symbol: "E" },
+  { name: "橙 Orange",      rgb: [240,140, 30], symbol: "F" },
+  { name: "深橙 DkOrange",  rgb: [200,100, 20], symbol: "G" },
+  { name: "杏 Apricot",     rgb: [255,190,130], symbol: "H" },
+  { name: "黄 Yellow",      rgb: [250,220, 40], symbol: "I" },
+  { name: "浅黄 LtYellow",  rgb: [255,240,140], symbol: "J" },
+  { name: "深黄 DkYellow",  rgb: [210,180, 20], symbol: "K" },
+  { name: "绿 Green",       rgb: [ 40,170, 60], symbol: "L" },
+  { name: "深绿 DkGreen",   rgb: [ 20,100, 30], symbol: "M" },
+  { name: "浅绿 LtGreen",   rgb: [140,220,140], symbol: "N" },
+  { name: "薄荷 Mint",      rgb: [100,210,180], symbol: "O" },
+  { name: "蓝 Blue",        rgb: [ 40, 90,200], symbol: "P" },
+  { name: "深蓝 DkBlue",    rgb: [ 20, 50,130], symbol: "Q" },
+  { name: "浅蓝 LtBlue",    rgb: [130,190,240], symbol: "R" },
+  { name: "天蓝 SkyBlue",   rgb: [ 80,180,240], symbol: "S" },
+  { name: "紫 Purple",      rgb: [120, 50,170], symbol: "T" },
+  { name: "浅紫 LtPurple",  rgb: [180,140,210], symbol: "U" },
+  { name: "棕 Brown",       rgb: [120, 70, 30], symbol: "V" },
+  { name: "浅棕 LtBrown",   rgb: [180,130, 70], symbol: "W" },
+  { name: "肤色 Skin",      rgb: [240,200,160], symbol: "X" },
+  { name: "米色 Cream",     rgb: [255,235,200], symbol: "Y" },
+];
+
+const SYMBOLS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789@#$%&*+=-~?!";
+
+// ── State ──
+let loadedImage = null;
+let imageAspect = 1;
+
+// ── DOM refs ──
+const uploadArea    = document.getElementById("upload-area");
+const fileInput     = document.getElementById("file-input");
+const settingsEl    = document.getElementById("settings");
+const previewRow    = document.getElementById("preview-row");
+const originalPrev  = document.getElementById("original-preview");
+const gridContainer = document.getElementById("grid-container");
+const legendEl      = document.getElementById("legend");
+const legendGrid    = document.getElementById("legend-grid");
+const totalBeadsEl  = document.getElementById("total-beads");
+const gridWidthIn   = document.getElementById("grid-width");
+const gridHeightIn  = document.getElementById("grid-height");
+const lockRatioIn   = document.getElementById("lock-ratio");
+const maxColorsIn   = document.getElementById("max-colors");
+const showSymbolsIn = document.getElementById("show-symbols");
+const btnGenerate   = document.getElementById("btn-generate");
+const btnPrint      = document.getElementById("btn-print");
+
+// ── Upload handlers ──
+uploadArea.addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", e => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+uploadArea.addEventListener("dragover", e => { e.preventDefault(); uploadArea.classList.add("dragover"); });
+uploadArea.addEventListener("dragleave", () => uploadArea.classList.remove("dragover"));
+uploadArea.addEventListener("drop", e => {
+  e.preventDefault();
+  uploadArea.classList.remove("dragover");
+  const f = e.dataTransfer.files[0];
+  if (f && f.type.startsWith("image/")) handleFile(f);
+});
+
+function handleFile(file) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    const img = new Image();
+    img.onload = () => {
+      loadedImage = img;
+      imageAspect = img.width / img.height;
+      originalPrev.src = e.target.result;
+      settingsEl.classList.remove("hidden");
+      syncHeight();
+      generate();
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+// ── Settings sync ──
+gridWidthIn.addEventListener("input", syncHeight);
+gridHeightIn.addEventListener("input", () => {
+  if (lockRatioIn.value === "1" && loadedImage) {
+    gridWidthIn.value = Math.max(5, Math.round(parseInt(gridHeightIn.value) * imageAspect));
+  }
+});
+
+function syncHeight() {
+  if (lockRatioIn.value === "1" && loadedImage) {
+    gridHeightIn.value = Math.max(5, Math.round(parseInt(gridWidthIn.value) / imageAspect));
+  }
+}
+
+btnGenerate.addEventListener("click", generate);
+btnPrint.addEventListener("click", () => window.print());
+
+// ── Color distance ──
+function colorDist(a, b) {
+  const dr = a[0] - b[0], dg = a[1] - b[1], db = a[2] - b[2];
+  return dr*dr + dg*dg + db*db;
+}
+
+function nearestBeadColor(rgb, palette) {
+  let best = 0, bestD = Infinity;
+  for (let i = 0; i < palette.length; i++) {
+    const d = colorDist(rgb, palette[i].rgb);
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  return best;
+}
+
+// Decide text color for contrast
+function textColor(rgb) {
+  const lum = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+  return lum > 140 ? "#000" : "#fff";
+}
+
+// ── Main Generate ──
+function generate() {
+  if (!loadedImage) return;
+
+  const gw = parseInt(gridWidthIn.value);
+  const gh = parseInt(gridHeightIn.value);
+  const maxC = parseInt(maxColorsIn.value);
+
+  // Draw image to canvas at grid resolution
+  const canvas = document.createElement("canvas");
+  canvas.width = gw;
+  canvas.height = gh;
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "medium";
+  ctx.drawImage(loadedImage, 0, 0, gw, gh);
+  const imgData = ctx.getImageData(0, 0, gw, gh).data;
+
+  // Collect pixel colors
+  const pixels = [];
+  for (let y = 0; y < gh; y++) {
+    const row = [];
+    for (let x = 0; x < gw; x++) {
+      const i = (y * gw + x) * 4;
+      // Blend alpha with white background
+      const a = imgData[i+3] / 255;
+      row.push([
+        Math.round(imgData[i]   * a + 255 * (1-a)),
+        Math.round(imgData[i+1] * a + 255 * (1-a)),
+        Math.round(imgData[i+2] * a + 255 * (1-a)),
+      ]);
+    }
+    pixels.push(row);
+  }
+
+  // Determine active palette: map every pixel to nearest bead, count usage, keep top N
+  let activePalette = BEAD_PALETTE;
+  const freq = new Map();
+  for (const row of pixels) {
+    for (const px of row) {
+      const idx = nearestBeadColor(px, BEAD_PALETTE);
+      freq.set(idx, (freq.get(idx) || 0) + 1);
+    }
+  }
+  if (freq.size > maxC) {
+    const sorted = [...freq.entries()].sort((a,b) => b[1] - a[1]);
+    const keepSet = new Set(sorted.slice(0, maxC).map(e => e[0]));
+    activePalette = BEAD_PALETTE.filter((_, i) => keepSet.has(i));
+  }
+
+  // Map pixels to active palette
+  const grid = []; // grid[y][x] = index into activePalette
+  const counts = new Map(); // palette index -> count
+  for (const row of pixels) {
+    const gridRow = [];
+    for (const px of row) {
+      const idx = nearestBeadColor(px, activePalette);
+      gridRow.push(idx);
+      counts.set(idx, (counts.get(idx) || 0) + 1);
+    }
+    grid.push(gridRow);
+  }
+
+  // Render grid
+  renderGrid(grid, activePalette, gw, gh);
+
+  // Render legend
+  renderLegend(activePalette, counts, gw * gh);
+
+  previewRow.classList.remove("hidden");
+  legendEl.classList.remove("hidden");
+}
+
+function renderGrid(grid, palette, gw, gh) {
+  const showSym = showSymbolsIn.value === "1";
+  const table = document.createElement("table");
+  table.id = "bead-grid";
+  if (showSym) table.classList.add("show-symbols");
+
+  // Header row with column numbers
+  const headRow = document.createElement("tr");
+  const corner = document.createElement("td");
+  corner.className = "corner-cell";
+  headRow.appendChild(corner);
+  for (let x = 1; x <= gw; x++) {
+    const th = document.createElement("td");
+    th.className = "label-cell";
+    th.textContent = x;
+    headRow.appendChild(th);
+  }
+  table.appendChild(headRow);
+
+  for (let y = 0; y < gh; y++) {
+    const tr = document.createElement("tr");
+    // Row number
+    const label = document.createElement("td");
+    label.className = "label-cell";
+    label.textContent = y + 1;
+    tr.appendChild(label);
+
+    for (let x = 0; x < gw; x++) {
+      const idx = grid[y][x];
+      const bead = palette[idx];
+      const td = document.createElement("td");
+      td.style.backgroundColor = `rgb(${bead.rgb.join(",")})`;
+      td.style.color = textColor(bead.rgb);
+      td.setAttribute("data-symbol", bead.symbol);
+      td.title = `${bead.name} (${y+1},${x+1})`;
+      tr.appendChild(td);
+    }
+    table.appendChild(tr);
+  }
+
+  gridContainer.innerHTML = "";
+  gridContainer.appendChild(table);
+}
+
+function renderLegend(palette, counts, total) {
+  totalBeadsEl.textContent = total;
+  legendGrid.innerHTML = "";
+
+  // Sort by count descending
+  const entries = [...counts.entries()].sort((a,b) => b[1] - a[1]);
+  for (const [idx, count] of entries) {
+    const bead = palette[idx];
+    const item = document.createElement("div");
+    item.className = "legend-item";
+    item.innerHTML = `
+      <div class="legend-swatch" style="background:rgb(${bead.rgb.join(",")});color:${textColor(bead.rgb)}">${bead.symbol}</div>
+      <div class="legend-info">
+        <div class="legend-name">${bead.name}</div>
+        <div class="legend-count">${count} 颗 (${(100*count/total).toFixed(1)}%)</div>
+      </div>`;
+    legendGrid.appendChild(item);
+  }
+}
+</script>
+
+</body>
+</html>
